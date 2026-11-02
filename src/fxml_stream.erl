@@ -52,6 +52,7 @@
 
 -type xml_stream_state() :: #xml_stream_state{}.
 -type stack() :: [xmlel()].
+-type limits() :: non_neg_integer() | infinity.
 
 -export_type([xml_stream_state/0, xml_stream_el/0]).
 
@@ -77,12 +78,12 @@ load_nif(SOPath) ->
 new(CallbackPid) ->
     new(CallbackPid, infinity).
 
--spec new(pid(), non_neg_integer() | infinity | {non_neg_integer() | infinity, non_neg_integer() | infinity}) -> xml_stream_state().
+-spec new(pid(), limits() | {limits(), limits()}) -> xml_stream_state().
 
 new(_CallbackPid, _MaxSize) ->
     erlang:nif_error(nif_not_loaded).
 
--spec new(pid(), non_neg_integer() | infinity | {non_neg_integer() | infinity, non_neg_integer() | infinity}, list()) -> xml_stream_state().
+-spec new(pid(), limits() | {limits(), limits()}, list()) -> xml_stream_state().
 
 new(_CallbackPid, _MaxSize, _Options) ->
     erlang:nif_error(nif_not_loaded).
@@ -97,7 +98,7 @@ reset(_State) ->
 change_callback_pid(_State, _CallbackPid) ->
     erlang:nif_error(nif_not_loaded).
 
--spec change_limits(xml_stream_state(), non_neg_integer() | infinity, non_neg_integer() | infinity) -> ok.
+-spec change_limits(xml_stream_state(), limits(), limits()) -> ok.
 change_limits(_State, _NewMaxSize, _NewMaxElements) ->
     erlang:nif_error(nif_not_loaded).
 
@@ -118,7 +119,7 @@ close(_State) ->
 parse_element(_Str) ->
     erlang:nif_error(nif_not_loaded).
 
--spec parse_element(binary(), [use_maps]) -> xmlel() |
+-spec parse_element(binary(), [use_maps | {limits, limits()} | {limits, {limits(), limits()}}]) -> xmlel() |
                                              {error, atom()} |
                                              {error, {integer(), binary()}}.
 parse_element(_Str, _Options) ->

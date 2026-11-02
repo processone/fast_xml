@@ -509,6 +509,14 @@ badarg_close_test() ->
 badarg_parse_element_test() ->
     ?assertError(badarg, fxml_stream:parse_element(1)).
 
+parse_element_limits_test() ->
+    ?assertMatch(#xmlel{}, fxml_stream:parse_element(<<"<a><b/><c/><d/></a>">>, [{limits, {infinity, 5}}])),
+    ?assertMatch({error, _}, fxml_stream:parse_element(<<"<a><b/><c/><d/></a>">>, [{limits, {infinity, 4}}])),
+    ?assertMatch(#xmlel{}, fxml_stream:parse_element(<<"<a>0123456789</a>">>, [{limits, {17, infinity}}])),
+    ?assertMatch({error, _}, fxml_stream:parse_element(<<"<a>0123456789</a>">>, [{limits, {16, infinity}}])),
+    ?assertMatch(#xmlel{}, fxml_stream:parse_element(<<"<a>0123456789</a>">>, [{limits, 17}])),
+    ?assertMatch({error, _}, fxml_stream:parse_element(<<"<a>0123456789</a>">>, [{limits, 16}])).
+
 parse_error_test() ->
     L = ["<", "<>", "</>", "</>", "/>",
 	 "<x", "<x>", "x/>", "<x/>junk",

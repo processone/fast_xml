@@ -866,12 +866,44 @@ static ERL_NIF_TERM reset_nif(ErlNifEnv* env, int argc,
   return argv[0];
 }
 
+static int parse_limits(ErlNifEnv *env, const ERL_NIF_TERM limit_term, ErlNifUInt64 *max_size, ErlNifUInt64 *max_elements)
+{
+  int arity;
+  const ERL_NIF_TERM *tuple_elements;
+
+  if (enif_get_uint64(env, limit_term, max_size)) {
+    *max_elements = LIMIT_MAX;
+  } else if (!enif_compare(limit_term, enif_make_atom(env, "infinity"))) {
+    *max_size = LIMIT_MAX;
+    *max_elements = LIMIT_MAX;
+  } else if (enif_get_tuple(env, limit_term, &arity, &tuple_elements) && arity == 2) {
+    if (enif_get_uint64(env, tuple_elements[0], max_size)) {
+    } else if (!enif_compare(tuple_elements[0], enif_make_atom(env, "infinity"))) {
+      *max_size = LIMIT_MAX;
+    } else {
+      return 1;
+    }
+
+    if (enif_get_uint64(env, tuple_elements[1], max_elements)) {
+    } else if (!enif_compare(tuple_elements[1], enif_make_atom(env, "infinity"))) {
+      *max_elements = LIMIT_MAX;
+    } else {
+      return 1;
+    }
+  } else
+    return 1;
+
+  return 0;
+}
+
 static ERL_NIF_TERM parse_element_nif(ErlNifEnv* env, int argc,
 				      const ERL_NIF_TERM argv[])
 {
   ERL_NIF_TERM el;
   ErlNifBinary bin;
   int use_maps = 0;
+  ErlNifUInt64 max_size = LIMIT_MAX;
+  ErlNifUInt64 max_elements = LIMIT_MAX;
 
   if (argc != 1 && argc != 2)
     return enif_make_badarg(env);
@@ -883,9 +915,18 @@ static ERL_NIF_TERM parse_element_nif(ErlNifEnv* env, int argc,
     ERL_NIF_TERM head, tail = argv[1];
     while (enif_get_list_cell(env, tail, &head, &tail)) {
       char buf[16];
+      int arity;
+      const ERL_NIF_TERM *tuple_elements;
+
       if (enif_get_atom(env, head, buf, sizeof(buf), ERL_NIF_LATIN1)) {
         if (strcmp("use_maps", buf) == 0)
           use_maps = 1;
+      } else if (enif_get_tuple(env, head, &arity, &tuple_elements) && arity == 2) {
+        if (enif_get_atom(env, tuple_elements[0], buf, sizeof(buf), ERL_NIF_LATIN1)) {
+          if (strcmp("limits", buf) == 0)
+            if (parse_limits(env, tuple_elements[1], &max_size, &max_elements))
+              return enif_make_badarg(env);
+        }
       }
     }
   }
@@ -893,12 +934,16 @@ static ERL_NIF_TERM parse_element_nif(ErlNifEnv* env, int argc,
   if (!enif_inspect_binary(env, argv[0], &bin))
     return enif_make_badarg(env);
 
+  if (max_size != LIMIT_MAX && bin.size > max_size) {
+    return enif_make_tuple2(env, enif_make_atom(env, "error"), enif_make_atom(env, "XML stanza is too big"));
+  }
+
   state_t *state = init_parser_state(NULL);
   if (!state)
     return enif_make_badarg(env);
 
-  state->max_elements = LIMIT_MAX;
-  state->max_size = LIMIT_MAX;
+  state->max_elements = max_elements;
+  state->max_size = max_size;
 
   state->send_env = env;
   state->use_maps = use_maps;
@@ -1077,30 +1122,11 @@ static ERL_NIF_TERM new_nif(ErlNifEnv* env, int argc,
   ErlNifUInt64 max_size, max_elements;
   int arity;
   const ERL_NIF_TERM *tuple_elements;
-  if (enif_get_uint64(env, argv[1], &max_size)) {
-    state->max_size = (size_t) max_size;
-    state->max_elements = LIMIT_MAX;
-  } else if (!enif_compare(argv[1], enif_make_atom(env, "infinity"))) {
-    state->max_size = LIMIT_MAX;
-    state->max_elements = LIMIT_MAX;
-  } else if (enif_get_tuple(env, argv[1], &arity, &tuple_elements) && arity == 2) {
-    if (enif_get_uint64(env, tuple_elements[0], &max_size)) {
-      state->max_size = max_size;
-    } else if (!enif_compare(tuple_elements[0], enif_make_atom(env, "infinity"))) {
-      state->max_size = LIMIT_MAX;
-    } else {
-      return enif_make_badarg(env);
-    }
-
-    if (enif_get_uint64(env, tuple_elements[1], &max_elements)) {
-      state->max_elements = max_elements;
-    } else if (!enif_compare(tuple_elements[1], enif_make_atom(env, "infinity"))) {
-      state->max_elements = LIMIT_MAX;
-    } else {
-      return enif_make_badarg(env);
-    }
-  } else
+  if (parse_limits(env, argv[1], &max_size, &max_elements))
     return enif_make_badarg(env);
+
+  state->max_size = max_size;
+  state->max_elements = max_elements;
 
   return result;
 }
